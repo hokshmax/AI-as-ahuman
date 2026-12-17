@@ -25,14 +25,17 @@ Riders and senders use the app **for free**.
 
 The original idea was $10 for 12 rides and $7 for 12 deliveries. At ~54 EGP per USD (Dec 2026) that is ~45 EGP per trip, which is **more than Uber's ~25% cut** on most Cairo trips (short trips cost 30–50 EGP). So Egypt gets its own, lower prices:
 
-| Package | Egypt price (proposed) | Credits | Per job | ≈ USD |
+| Package | Egypt starting price (default, editable) | Credits | Per job | ≈ USD |
 |---|---|---|---|---|
 | **Rides** | **199 EGP** | 12 ride credits | ~16.5 EGP | ~$3.70 |
 | **Delivery** | **119 EGP** | 12 delivery credits | ~10 EGP | ~$2.20 |
 
 - Credits are **per trip, never per kilometer**. A 2 km trip and a 30 km trip both use 1 credit.
 - Prices are set **per country, in local currency**, by the admin. They are not tied to the dollar; review every few months.
-- Package price, credit count and active/inactive are all editable in the admin panel.
+- Package price, credit count and active/inactive are all editable in the admin panel. The prices above are only the **default starting values**.
+- **Changing a price** applies to **new purchases only**. Credits drivers already bought stay valid.
+- Every price change is **logged** (old value, new value, who changed it, when).
+- Admin can schedule a price change for a future date (e.g. after a fuel price increase).
 - Before launch, check current Uber/inDrive fares on real Cairo routes to confirm these numbers.
 
 ### 2.3 Credit rules
@@ -493,14 +496,14 @@ Assumed mix: ~15,000 drivers + ~35,000 customers online at once.
 | Launch country | Egypt; all countries/cities configurable in admin |
 | Counter-offers | One round; higher only; max +50%; one pending offer per driver; rider can "Raise price" |
 | Price hint | From real accepted prices on similar trips in the same city; formula only as early fallback |
-| Starter credits | 5 free ride credits per new approved driver |
+| Egypt prices | Defaults 199 EGP (12 rides) / 119 EGP (12 deliveries); all prices, limits and credits controlled from admin panel |
+| Starter credits | 5 free ride credits per new approved driver (editable in admin) |
 | Stack | Flutter apps, Rust backend, Svelte 5 admin (own components), self-hosted everything possible |
 | Admin panel | Built from scratch, no admin template packages |
 
 ## 14. Open questions
 
 - [ ] App name and branding
-- [ ] Confirm Egypt package prices (proposed 199 EGP rides / 119 EGP delivery)
 - [ ] Payment gateway(s) for buying credits (Paymob, Fawry, both?)
 - [ ] Which vehicle types in Cairo at launch
 - [ ] Login: SMS code only, or also WhatsApp / email
