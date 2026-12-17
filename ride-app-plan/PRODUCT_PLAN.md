@@ -23,13 +23,17 @@ Riders and senders use the app **for free**.
 
 ### 2.2 Packages (one of each for now)
 
-| Package | Example price | Credits | Used for |
-|---|---|---|---|
-| **Rides** | $10 (local equivalent set by admin, e.g. ~150 EGP) | 12 ride credits | Passenger trips |
-| **Delivery** | $7 (local equivalent set by admin) | 12 delivery credits | Parcel deliveries |
+The original idea was $10 for 12 rides and $7 for 12 deliveries. At ~54 EGP per USD (Dec 2026) that is ~45 EGP per trip, which is **more than Uber's ~25% cut** on most Cairo trips (short trips cost 30–50 EGP). So Egypt gets its own, lower prices:
 
-- Prices are set **per country, in local currency**, by the admin. They are not converted live from USD.
+| Package | Egypt price (proposed) | Credits | Per job | ≈ USD |
+|---|---|---|---|---|
+| **Rides** | **199 EGP** | 12 ride credits | ~16.5 EGP | ~$3.70 |
+| **Delivery** | **119 EGP** | 12 delivery credits | ~10 EGP | ~$2.20 |
+
+- Credits are **per trip, never per kilometer**. A 2 km trip and a 30 km trip both use 1 credit.
+- Prices are set **per country, in local currency**, by the admin. They are not tied to the dollar; review every few months.
 - Package price, credit count and active/inactive are all editable in the admin panel.
+- Before launch, check current Uber/inDrive fares on real Cairo routes to confirm these numbers.
 
 ### 2.3 Credit rules
 
@@ -40,13 +44,15 @@ Riders and senders use the app **for free**.
 - **Rider/sender cancels after accepting:** the credit is **refunded** to the driver.
 - **Driver cancels after being accepted:** the credit is **lost**.
 - Credits do **not expire** (can be revisited later).
+- **Sending offers is free.** Only an accepted offer uses a credit.
+- **Starter credits:** every newly approved driver gets **5 free ride credits**.
 - All credit changes are stored as an **append-only ledger** (purchase, use, refund, admin adjustment), so balances can always be audited.
 
 ### 2.4 Why drivers will join
 
 > "Keep 100% of your fare. Pay less than 1 dollar a trip."
 
-On a 100 EGP fare, a commission app takes 20–25 EGP. We take one credit, about 12 EGP at the example price.
+On a 100 EGP fare, a commission app takes 20–25 EGP. We take one credit, about 16.5 EGP.
 
 ---
 
@@ -67,7 +73,7 @@ On a 100 EGP fare, a commission app takes 20–25 EGP. We take one credit, about
 1. Customer opens the app and chooses **Ride**.
 2. Sets **pickup** (current location by default) and **drop-off** on the map.
 3. Chooses vehicle type (car, motorcycle, … depending on the city).
-4. App shows the trip distance and a **suggested price range** (guidance only).
+4. App shows a **price hint** based on what riders actually paid on similar trips (see 4.6). Guidance only.
 5. Customer enters **the price they will pay**. Must be within the city's min/max.
 6. Request goes **live** to nearby eligible drivers.
 7. Offers arrive in **real time**. Each shows: price, driver name, photo, rating, car, ETA.
@@ -95,13 +101,45 @@ Same as rides, plus:
 6. If the customer picks them, 1 credit is used and the trip starts.
 7. Navigate to pickup, then start the trip, then complete it (for delivery, entering the code).
 
-### 4.4 Offer rules
+### 4.4 Offer and counter-offer rules
 
-- A request stays open for a set time (e.g. **2 minutes**, set per city). If nobody is picked, it expires; the customer can raise the price and resend.
-- Max offers per request (e.g. 10), so customers aren't flooded.
-- Driver can have only **one active trip** at a time.
-- Driver offer expires after e.g. 30 seconds if the customer doesn't respond.
+**Example**
+
+```
+Rider: "Maadi → Zamalek, I'll pay 80 EGP"
+   ├── Driver A: Accept 80 EGP   → offer: 80 EGP, 4 min away
+   ├── Driver B: Counter 95 EGP  → offer: 95 EGP, 2 min away
+   ├── Driver C: Counter 90 EGP  → offer: 90 EGP, 6 min away
+   └── Driver D: ignores
+Rider picks Driver B → B uses 1 credit, trip starts
+Drivers A and C: "Rider chose another driver"
+```
+
+**Drivers**
+1. Two choices: **Accept [rider's price]** or **Offer higher**.
+2. Quick counter buttons: `+5` `+10` `+15` `+20` EGP, plus a custom amount.
+3. Counters can only be **higher** than the rider's price, never lower.
+4. Counter limit: at most **+50% of the rider's price**, and never above the city maximum.
+5. **One offer per driver per request.** A declined driver can't re-offer on that request.
+6. **One pending offer at a time.** While waiting for a rider's answer, a driver can't offer on other requests (prevents two riders accepting the same driver).
+7. An offer **expires after ~20–30 seconds** if the rider doesn't answer; the driver is then free again.
+8. Driver can have only **one active trip** at a time.
+
+**Riders**
+9. Offers appear **live**, each showing price, ETA, rating, car and trips completed. Tags such as "Lowest price" and "Closest".
+10. **Accept** or **Decline** each offer.
+11. **One round only:** riders don't counter back to a single driver.
+12. Instead, a **"Raise price" button** resends the request to all nearby drivers at the new price, including drivers who ignored it before.
+13. A request stays open for **~2 minutes** (set per city). If nothing is accepted: "No offers yet. Raise your price?"
+14. Max offers shown per request (e.g. 10).
+
+**Matching**
 - Request is shown to drivers within a radius that **widens** if no one responds.
+- Deliveries follow the same rules; the courier sees package size and photo before offering.
+
+**Later (not in first version)**
+- Driver **auto-accept** (e.g. "any ride over 100 EGP within 3 km").
+- Tips to drivers whose counters are far above average.
 
 ### 4.5 Request status lifecycle
 
@@ -111,6 +149,24 @@ OPEN ──(offer accepted)──► ACCEPTED ──► DRIVER_ARRIVED ──►
   └─(timeout)─► EXPIRED      ├─(customer cancels)─► CANCELLED_BY_CUSTOMER  → credit refunded
   └─(customer)─► CANCELLED   └─(driver cancels)──► CANCELLED_BY_DRIVER    → credit lost
 ```
+
+### 4.6 Price hint (from real trips)
+
+Before the rider types a price, the app shows: 💡 *"Similar trips were 70–90 EGP"*.
+
+- Based on the **final accepted prices** of past completed trips:
+  - in the **same city**,
+  - from near the same pickup area to near the same drop-off area (within ~1 km of each),
+  - with the **same service and vehicle type**,
+  - in the **last 30–60 days** (follows fuel price changes and inflation).
+- Shows the range most riders paid (middle 50%), not one fixed number.
+- **Fallback** when there isn't enough data:
+  1. Same route areas → best hint
+  2. Trips of similar length in the same city
+  3. Starting formula, only in the first weeks after launch (rides: 15 EGP + ~4 EGP/km, min 40; delivery: 10 EGP + ~3 EGP/km, min 30)
+  4. No hint
+- Hint only. It never limits the rider's price beyond the city min/max, and has **no effect on credits**.
+- Later: adjust by time of day, and warn when offers below a level usually get no drivers.
 
 ---
 
@@ -142,12 +198,22 @@ Everything below is configured in the admin panel. **No code change needed to op
 | Services enabled | Rides, delivery or both |
 | Vehicle types | Car, motorcycle, tuk-tuk, etc. |
 | Min / max fare | Per service and vehicle type, to stop lowball or abusive prices |
-| Suggested price formula | Optional guidance (base + per km), **guidance only, not enforced** |
+| Driver counter limit | e.g. +50% of the rider's price |
+| Price hint fallback formula | Used only until enough real trips exist (see 4.6) |
 | Request timeout | e.g. 120 s |
 | Search radius | Start radius and max radius |
 | Status | Active / Coming soon / Disabled |
 
 Launch order idea: **Cairo → Giza → Alexandria**.
+
+**Cairo starting values (proposed)**
+
+| Setting | Rides (car) | Delivery (motorcycle) |
+|---|---|---|
+| Minimum fare | 40 EGP | 30 EGP |
+| Maximum fare | 2,000 EGP | 1,000 EGP |
+| Driver counter limit | +50% | +50% |
+| Request timeout | ~2 min | ~2 min |
 
 ### 5.3 Restrictions and safety rules
 
@@ -224,7 +290,7 @@ All figures filterable by **country, city, service (ride/delivery) and date rang
 
 - **Language:** Arabic first (right-to-left layout), English second.
 - **Cash first:** fares are paid in cash to the driver. Credits are bought in-app.
-- **Credit payments:** a local gateway such as **Paymob** (cards, wallets incl. Vodafone Cash, kiosks) and/or **Fawry** (pay at kiosk with a reference code). Many drivers prefer kiosk or mobile-wallet top-ups to cards.
+- **Credit payments:** manual top-up (office/agents) plus a local gateway such as **Paymob** (cards, wallets incl. Vodafone Cash, kiosks) and/or **Fawry** (pay at kiosk with a reference code). Many drivers prefer kiosk or mobile-wallet top-ups to cards.
 - **Vehicle types to consider:** car, motorcycle (delivery), possibly tuk-tuk in some areas.
 - **Regulation:** Egypt's ride-hailing law (Law 87 of 2018) requires company licensing and driver permits. **Confirm current requirements with a local lawyer before launch.**
 - **SMS:** OTP and delivery codes need a local SMS provider with good Egyptian coverage.
@@ -233,20 +299,56 @@ All figures filterable by **country, city, service (ride/delivery) and date rang
 
 ## 10. Technical design
 
-### 10.1 Suggested stack
+### 10.1 Stack (decided)
+
+Guiding rules: **app speed first**, and **self-hosted**: no Firebase, Supabase or other hosted backend services.
 
 | Part | Choice | Why |
 |---|---|---|
-| Customer & driver apps | **Flutter** | One codebase for Android + iOS, good RTL/Arabic support, already used in your other project |
-| Backend API | **Node.js (NestJS)** | Strong real-time support, large ecosystem |
-| Real-time | **WebSockets (Socket.IO)** | Live requests, offers, tracking |
-| Database | **PostgreSQL + PostGIS** | Reliable, PostGIS handles service areas and "drivers near me" |
-| Cache / live locations | **Redis** (geo commands + pub/sub) | Fast driver lookup by location |
-| Maps | **Google Maps** (or Mapbox) | Good Egypt coverage |
-| Push notifications | **Firebase Cloud Messaging** | Android + iOS |
-| Admin panel | **Next.js (React)** | Fast to build dashboards |
-| File storage | S3-compatible storage | Driver documents, package photos |
-| Hosting | A cloud with a Middle East region | Low latency in Egypt |
+| Customer & driver apps | **Flutter** + **MapLibre** | Compiles to native code, 60–120 fps, GPU-rendered maps, good Arabic RTL |
+| Backend API | **Rust (Axum + Tokio)** | Fastest runtime, lowest memory, very stable under heavy real-time load |
+| Database access | **SQLx** | Async, compile-time checked SQL, works with PostGIS |
+| Real-time | **WebSockets (Axum built-in)** | Live requests, offers, tracking |
+| Database | **PostgreSQL + PostGIS** | Service areas, "drivers near me", distances |
+| Live locations + messages between servers | **Redis** (GEO + pub/sub) | Fast nearest-driver lookups |
+| Admin panel | **Svelte 5 + TypeScript + Vite**, own components (no admin template packages) | Fastest UI framework, tiny bundles |
+| Admin map | **MapLibre GL** | Live map, drawing service areas, heat maps |
+| Admin charts | Own SVG charts (or Apache ECharts if needed) | |
+| File storage | **MinIO** (self-hosted, S3-compatible) | Driver documents, package photos |
+| Map tiles | **OpenStreetMap**, served by our own tile server (pre-generated) | No Google Maps cost |
+| Routing / distance / ETA | **OSRM** (or Valhalla), self-hosted | |
+| Address search | **Photon / Nominatim**, self-hosted, plus our own landmark list | OSM Arabic search in Egypt is weaker; riders can drop a pin |
+| Login | Own phone + OTP, JWT tokens | |
+| Monitoring | Prometheus + Grafana | |
+| Deploy | **Docker Compose + Caddy** on VPS servers in **Frankfurt or the Middle East** | Low delay to Egypt, free HTTPS |
+
+**Parts that can't be 100% in-house (minimum use only)**
+
+| Need | Approach |
+|---|---|
+| Push notifications | Driver app keeps its own WebSocket while online (Android foreground service). Apple APNs (`a2` crate) / FCM HTTP API only to wake a closed app. |
+| Payments | Paymob + Fawry (licensed gateways), plus manual top-up |
+| SMS | Local Egyptian SMS provider, own SMS gateway (GSM modem/SIMs) or WhatsApp |
+| App distribution | Google Play, Apple App Store |
+
+### 10.1.1 Payments in Rust
+
+No official Rust SDKs are needed. Paymob and Fawry are plain HTTPS + JSON APIs with signed notifications.
+
+```
+1. Driver taps "Buy 12 rides – 199 EGP"
+2. App → backend: create purchase
+3. Backend → Paymob: create payment, get payment key/URL
+4. App opens Paymob secure checkout (card / wallet / kiosk). Card data never touches our servers.
+5. Paymob → backend webhook: payment succeeded
+6. Backend verifies signature + amount, then in ONE transaction: payment = paid, +12 credits in ledger
+7. App gets a WebSocket message: "12 ride credits added"
+```
+
+- Crates: `reqwest`, `serde`, `hmac` + `sha2` (Paymob HMAC-SHA512, Fawry SHA-256 signatures).
+- Fawry: backend creates a reference number, driver pays at any kiosk, Fawry notifies us.
+- Rules: never trust the app's "payment done"; verify every signature; check amount and currency; process each payment **once** (idempotent); store the raw webhook; follow each provider's current API docs.
+- **Manual top-up** in the admin panel (cash at an office or agent), logged with who added it and why.
 
 ### 10.2 Main data tables
 
@@ -286,6 +388,49 @@ Balances on `drivers` are a fast copy; **`credit_ledger` is the source of truth.
 | `driver.location` | Driver → server → customer (during trip) |
 | `trip.status` | Driver → server → customer (arrived, started, completed) |
 | `request.cancelled` | Either side → server → other side |
+
+Keep messages small (compact JSON or MessagePack), especially location updates. Never poll; use WebSockets for all live data.
+
+### 10.4 Scaling target: 50,000 users online
+
+Assumed mix: ~15,000 drivers + ~35,000 customers online at once.
+
+| Load | Rough number | Capacity |
+|---|---|---|
+| Open WebSocket connections | 50,000 | One Rust/Tokio server can hold hundreds of thousands (~1–2 GB RAM for 50k) |
+| Driver location updates | ~3,000–5,000 / sec | Axum handles tens of thousands / sec per server |
+| Redis GEO operations | ~5,000 writes / sec + searches | One Redis handles 100,000+ ops / sec |
+| New requests | tens to a few hundred / sec | Easy for PostgreSQL |
+| Offers | hundreds / sec at peak | Easy |
+
+**Setup**
+
+```
+                    ┌──────────────┐
+  Apps / Admin ───► │ Load balancer│  (Caddy or HAProxy)
+                    └──────┬───────┘
+              ┌────────────┼────────────┐
+        ┌─────▼────┐ ┌─────▼────┐ ┌─────▼────┐
+        │ Rust API │ │ Rust API │ │ Rust API │  3 servers (8 vCPU / 16 GB each)
+        └─────┬────┘ └─────┬────┘ └─────┬────┘
+              └─────── Redis ───────────┘   live GPS + messages between servers
+                        │
+                ┌───────▼────────┐
+                │ PostgreSQL     │  main + 1 replica (reports & backup)
+                └────────────────┘
+        Separate: map server (tiles + OSRM + Photon), MinIO for files
+```
+
+- Rough total: **6–8 servers** for 50k online, including redundancy (Node/PHP would typically need 2–4× more).
+- Grows further by adding Rust servers behind the load balancer.
+
+**Real limits to watch (not the language)**
+1. Don't write every location to PostgreSQL. Keep live locations in Redis; save trip routes in batches.
+2. Serve map tiles as pre-generated static files from cache.
+3. Cache routes; call OSRM only when needed.
+4. Run analytics queries on the **replica**, never on the main database.
+
+**Before launch:** load-test with a tool that simulates 50,000 moving drivers and riders, requests and offers, to measure real capacity.
 
 ---
 
@@ -335,11 +480,31 @@ Balances on `drivers` are a fast copy; **`credit_ledger` is the source of truth.
 
 ---
 
-## 13. Open questions
+## 13. Decisions log
+
+| Topic | Decision |
+|---|---|
+| Business model | Rider names price, drivers keep 100%, drivers buy trip credits |
+| Packages | One ride package + one delivery package; separate balances; one driver can do both |
+| Credit charging | Per trip, never per km; used when rider accepts the offer |
+| Cancellations | Rider cancels → credit refunded; driver cancels → credit lost |
+| Delivery proof | 4-digit code from the receiver |
+| Delivery scope | Person-to-person first; business package later |
+| Launch country | Egypt; all countries/cities configurable in admin |
+| Counter-offers | One round; higher only; max +50%; one pending offer per driver; rider can "Raise price" |
+| Price hint | From real accepted prices on similar trips in the same city; formula only as early fallback |
+| Starter credits | 5 free ride credits per new approved driver |
+| Stack | Flutter apps, Rust backend, Svelte 5 admin (own components), self-hosted everything possible |
+| Admin panel | Built from scratch, no admin template packages |
+
+## 14. Open questions
 
 - [ ] App name and branding
-- [ ] Final package prices in EGP
-- [ ] Free starter credits for new drivers? How many?
-- [ ] Which payment gateway(s) for buying credits
+- [ ] Confirm Egypt package prices (proposed 199 EGP rides / 119 EGP delivery)
+- [ ] Payment gateway(s) for buying credits (Paymob, Fawry, both?)
 - [ ] Which vehicle types in Cairo at launch
+- [ ] Login: SMS code only, or also WhatsApp / email
 - [ ] Should drivers be able to buy more than one package at once?
+- [ ] Scheduled rides, multiple stops, in-app chat/calls, women-only option: now or later?
+- [ ] Ratings rules, driver verification steps, fraud and dispute handling
+- [ ] Driver and rider launch marketing; legal setup; support channels; budget and timeline
