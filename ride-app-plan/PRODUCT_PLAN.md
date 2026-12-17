@@ -1,6 +1,6 @@
-# Ride & Delivery App: Product Plan
+# Tayy (طيّ): Ride & Delivery App Product Plan
 
-> Working name: **TBD**. Launch country: **Egypt**. Built to support many countries from day one.
+> Name: **Tayy / طيّ** (chosen, availability checks pending; see 8B). Launch country: **Egypt**. Built to support many countries from day one.
 
 ---
 
@@ -345,6 +345,22 @@ Email + password (Argon2 hashing) + **2FA (TOTP)**, optional IP allowlist, every
 
 ---
 
+## 8B. Name and brand
+
+**Tayy / طيّ**
+
+- **Meaning:** from *طيّ الأرض* ("folding the earth"), the old Arabic idea of crossing great distances in an instant, plus *طيّ المسافات* ("shortening distances"). Also recalls the Tayy tribe of **Hatim al-Tai**, the Arab symbol of generosity (fits "drivers keep 100%").
+- **Same sound in both languages:** Arabic *tayy*, English reads like "tie". Short (4 letters), works for rides and delivery, not tied to Egypt.
+- **Tagline ideas:** *اطوي المسافة… بسعرك* ("Fold the distance… at your price"), *قول سعرك واطويها*.
+- **Things to check before final:**
+  - Trademark at Egypt's trademark office (and future countries)
+  - Google Play / App Store for same or similar names. A quick search found no ride or delivery app called Tayy, but found **TAY** (a social app) and **Tayar** (an Egyptian electric-motorcycle delivery fleet company, similar sound in the same sector)
+  - Domains: tayy.com / tayy.app / tayy.eg (or variants like gotayy, tayyapp)
+  - Social handles (Facebook, Instagram, TikTok)
+  - Spelling to use everywhere: **Tayy** (recommended over Tay/Tai to avoid confusion)
+
+---
+
 ## 9. Egypt launch notes
 
 - **Language:** Arabic first (right-to-left layout), English second.
@@ -683,12 +699,13 @@ TypeScript types are **generated from the Rust backend** (`ts-rs`), so web and a
 | Mobile architecture | Feature-first clean architecture + MVVM (Riverpod) + DDD-lite, one-way data flow |
 | Mobile quality | No-lag, no-crash rules (section 10.5): crash-free ≥ 99.9%, start < 2 s |
 | Customer web app | SvelteKit, riders request rides/deliveries from browser; drivers mobile only |
+| App name | **Tayy / طيّ** (pending availability checks) |
 | Launch vehicles | Car + Motorcycle (rides and deliveries); more types later per city |
 | Login | Phone + 6-digit code; own WhatsApp number (whatsmeow) first, SMS backup mandatory; admin email + password + 2FA |
 
 ## 14. Open questions
 
-- [ ] App name and branding
+- [ ] Tayy: trademark, domain and social handle checks; logo and colors
 - [ ] Payment gateway(s) for buying credits (Paymob, Fawry, both?)
 - [ ] Which SMS provider (or own GSM gateway) for the backup channel
 - [ ] Should drivers be able to buy more than one package at once?
