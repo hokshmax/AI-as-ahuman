@@ -193,7 +193,8 @@ Everything below is configured in the admin panel. **No code change needed to op
 | Package prices | Set in EGP |
 | Payment methods for credits | Launch: Paymob (cards, mobile wallets) + manual top-up (cash, InstaPay). Phase 2: Fawry kiosks |
 | Fare payment methods | Cash (wallet/card later) |
-| Required driver documents | National ID, driving license, vehicle license, criminal record certificate |
+| Required driver documents | National ID, driving license, vehicle license, criminal record certificate, vehicle photos, selfie (see 8C) |
+| Driver age limits | 21–65 |
 | Status | Active / Coming soon / Disabled |
 
 ### 5.2 City settings
@@ -361,6 +362,99 @@ Email + password (Argon2 hashing) + **2FA (TOTP)**, optional IP allowlist, every
 
 ---
 
+## 8C. Driver verification
+
+### 8C.1 Documents (Egypt; configurable per country)
+
+| Document | Car | Motorcycle | Checks |
+|---|---|---|---|
+| National ID (front + back) | ✅ | ✅ | Name, 14-digit number, photo, expiry |
+| Driving license (front + back) | ✅ | ✅ motorcycle license | Type, expiry, name matches ID |
+| Vehicle license (front + back) | ✅ | ✅ | Plate, model, year, expiry |
+| Criminal record certificate (فيش جنائي) | ✅ | ✅ | Recent (e.g. issued within 3 months), renewed yearly |
+| Vehicle photos (front with plate, back, sides, inside) | ✅ | ✅ + helmet | Matches vehicle license, condition |
+| Profile photo / selfie | ✅ | ✅ | Matches ID photo |
+| Authorization (توكيل) if vehicle not in driver's name | If needed | If needed | Owner allows use |
+
+- **Age: 21–65** for cars and motorcycles (editable per country).
+- **Professional license / permit:** open question for the lawyer (Egypt's 2018 ride-hailing law).
+
+### 8C.2 Sign-up flow
+
+```
+1. Phone + code (WhatsApp / SMS)
+2. Services (rides / delivery / both) + vehicle (car / motorcycle)
+3. Personal info (name exactly as on ID)
+4. Documents with in-app camera
+5. Selfie with liveness (blink / turn head)
+6. Automatic checks (seconds)
+7. Admin review (target < 24 h)
+8. In-person activation at the office
+9. Approved → 5 starter credits → go online
+```
+
+- **Guided camera** (card-shaped frame), gallery only as fallback; on-device blur/glare/framing check; compressed upload; progress saved.
+
+### 8C.3 Automatic checks (server)
+
+- National ID number format, plus encoded **birth date, governorate, gender** must match entered data
+- Age 21–65; no expired documents
+- **Duplicates:** same ID number, plate, phone or device on another account → flag
+- **Banned list:** banned ID numbers and plates can't re-register
+- Image quality re-check; name on driving license = name on ID (or authorization uploaded)
+
+### 8C.4 Admin review
+
+- Side-by-side views (ID vs selfie, vehicle license vs vehicle photos)
+- Approve / reject per document with ready reasons; driver resubmits **only** rejected documents (WhatsApp / push notice)
+- Queue sorted by waiting time, target < 24 h
+- **Verification officer** role (documents only, no payments or prices)
+- Every decision logged
+
+### 8C.5 In-person activation (decided for launch)
+
+One visit to the office (or partner location) before first trip:
+- Check **original documents**
+- Quick vehicle look
+- ~10-minute training: offers, credits, cancellations, safety
+- Tayy stickers for the car
+- Admin marks "activated" → starter credits added
+
+Can switch to fully online approval later, once automation and ratings data are in place.
+
+### 8C.6 Ongoing checks
+
+| Check | Rule |
+|---|---|
+| Expiring documents | Reminders 30 / 7 / 1 days before; **auto-pause** on expiry until new document approved |
+| Criminal record | Renew every 12 months |
+| Random selfie check | Sometimes when going online, matched to profile (stops account sharing) |
+| Vehicle change | New vehicle documents + photos reviewed before use |
+| Low ratings / complaints | Auto flag → review → warning, training or suspension |
+| Rider report "driver doesn't match photo" | Instant suspension until reviewed |
+
+### 8C.7 Self-hosted automation (Phase 3)
+
+Helps admins; a human still decides.
+- OCR (Arabic): PaddleOCR or Tesseract → pre-filled fields
+- Face match: OpenCV YuNet + SFace (Apache license)
+- Liveness: on-device MediaPipe (Apache license)
+- **Use only models licensed for commercial use** (e.g. InsightFace pretrained models are non-commercial).
+- External Egyptian KYC providers (e.g. Valify) kept only as an option.
+
+### 8C.8 Data protection
+
+- Documents encrypted in MinIO, no public links
+- Access only for verification officers; **every view logged**; watermark (admin + time) on viewed images
+- Retention policy: delete after account deletion, except what law requires
+- Egypt Personal Data Protection Law (Law 151 of 2020): confirm compliance with lawyer
+
+### 8C.9 Riders
+
+Phone + code at launch. Later: optional rider ID verification ("verified rider" badge).
+
+---
+
 ## 9. Egypt launch notes
 
 - **Language:** Arabic first (right-to-left layout), English second.
@@ -457,7 +551,10 @@ packages         id, country_id, type(ride|delivery), price, credits, active
 users            id, phone, name, role(customer|driver|admin), country_id, status
 drivers          user_id, vehicle_type, vehicle_info, approval_status,
                  ride_credits, delivery_credits, rating, online_status
-driver_documents id, driver_id, type, file_url, expiry_date, status
+driver_documents id, driver_id, type, side, file_url, number, expiry_date, status,
+                 reviewed_by, reject_reason, reviewed_at
+verification_log id, driver_id, action, actor, reason, created_at
+banned_identities id, type(national_id|plate|device|phone), value, reason
 credit_ledger    id, driver_id, credit_type, change(+/-), reason
                  (purchase|use|refund|admin), request_id, payment_id, created_at
 payments         id, driver_id, package_id, amount, currency, gateway, status
@@ -655,7 +752,8 @@ TypeScript types are **generated from the Rust backend** (`ts-rs`), so web and a
 ### Phase 1: MVP (Cairo, rides only)
 - Customer app: phone sign-up, ride request, name price, live offers, accept, live tracking, rating
 - Driver app: sign-up with documents, ride credit wallet, buy package, see requests, offer/counter, trip flow
-- Admin: driver approval, package prices, Cairo service area, basic trip list
+- Admin: driver verification queue, in-person activation, package prices, Cairo service area, basic trip list
+- Driver verification: guided document camera, selfie liveness, automatic checks, expiry reminders and auto-pause
 - Credit system with ledger and cancellation rules
 - Buying credits: Paymob (cards + wallets) + manual top-up (cash, InstaPay)
 
@@ -666,6 +764,7 @@ TypeScript types are **generated from the Rust backend** (`ts-rs`), so web and a
 - **Fawry** kiosk payments for credits
 
 ### Phase 3: Safety, operations & web
+- Self-hosted OCR + face match to assist verification; random selfie checks
 - Share trip link, SOS, admin live map
 - **Customer web app**: request rides/deliveries from the browser, PWA, web push
 - Complaints and disputes
@@ -721,6 +820,7 @@ TypeScript types are **generated from the Rust backend** (`ts-rs`), so web and a
 | Customer web app | SvelteKit, riders request rides/deliveries from browser; drivers mobile only |
 | App name | **Tayy / طيّ** (pending availability checks) |
 | Payments | Paymob + manual top-up (cash, InstaPay) at launch; Fawry in Phase 2; we absorb gateway fees |
+| Driver verification | Documents + selfie liveness + automatic checks + admin review + **in-person activation at launch**; age 21–65 |
 | Launch vehicles | Car + Motorcycle (rides and deliveries); more types later per city |
 | Login | Phone + 6-digit code; own WhatsApp number (whatsmeow) first, SMS backup mandatory; admin email + password + 2FA |
 
@@ -732,5 +832,7 @@ TypeScript types are **generated from the Rust backend** (`ts-rs`), so web and a
 - [ ] Which SMS provider (or own GSM gateway) for the backup channel
 - [ ] Should drivers be able to buy more than one package at once?
 - [ ] Scheduled rides, multiple stops, in-app chat/calls, women-only option: now or later?
-- [ ] Ratings rules, driver verification steps, fraud and dispute handling
+- [ ] Lawyer: professional license / permit requirement for drivers (2018 ride-hailing law); data protection (Law 151/2020)
+- [ ] Office or partner location for in-person activation
+- [ ] Ratings rules, fraud and dispute handling
 - [ ] Driver and rider launch marketing; legal setup; support channels; budget and timeline
