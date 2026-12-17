@@ -292,6 +292,59 @@ All figures filterable by **country, city, service (ride/delivery) and date rang
 
 ---
 
+## 8A. Vehicles and login
+
+### 8A.1 Vehicle types
+
+**Launch (Cairo): Car + Motorcycle**
+
+| Vehicle | Rides | Deliveries |
+|---|---|---|
+| **Car** | Up to 4 passengers | Small, medium, large packages |
+| **Motorcycle** | 1 passenger, helmet required | Small and medium packages |
+
+- **Later, per city (configurable in admin):** comfort car (newer, AC guaranteed), van/cargo, tuk-tuk (only where allowed; restricted on main roads in parts of Cairo/Giza), minibus.
+- **Package size → vehicles:** small/medium → motorcycle or car; large → car (van later).
+- **Requirements per country (admin):** car: minimum model year, 4 doors, vehicle license, AC yes/no; motorcycle: motorcycle license, helmet + spare for passenger, vehicle license.
+- **Minimum fare per vehicle type**, e.g. car 40 EGP, motorcycle 25 EGP (editable).
+- **Credits:** same ride/delivery packages for all vehicle types for now; admin can set per-vehicle prices later.
+- **One active vehicle per driver:** a driver can register several, chooses one when going online.
+- Rider picks the vehicle type before entering a price; the **price hint is per vehicle type**.
+
+### 8A.2 Login (customers and drivers)
+
+- **Phone number is the account.** No passwords. No Google/Apple sign-in.
+- **6-digit code**, valid 5 minutes, single use, max 5 wrong attempts.
+- **Code channel: own WhatsApp number connected to our server**, with **SMS backup (mandatory)**:
+  ```
+  Send code by WhatsApp → channel down / banned / not delivered in 30 s → automatic SMS
+  ```
+- Android SMS auto-fill (SMS Retriever API) for the SMS path.
+- **Rate limits** per phone, device and IP (e.g. 3 codes / 10 min). Codes only to countries we operate in (stops SMS pumping fraud). Alerts on spikes.
+- **Sessions:** access token 15 min + refresh token 60 days, rotated on each use (reuse detection). Device list, "log out all devices".
+- **Web app:** refresh token in a secure httpOnly cookie; self-hosted proof-of-work challenge against bots.
+- **Drivers:** biometric/PIN lock on app reopen; admin notified on new-device login (optional selfie check); phone number change verifies old + new number or goes to admin review.
+- **Delete account** inside the apps (required by Apple and Google).
+
+### 8A.3 WhatsApp channel (own number)
+
+> ⚠️ **Decision taken with known risk:** connecting a normal WhatsApp number through an unofficial library is **against WhatsApp's terms**. The number **can be banned** without warning. The design below makes sure a ban never stops logins.
+
+- Runs as a **separate small service**: **Go + whatsmeow** (no browser, light and stable). Rust backend talks to it over an internal API.
+- Rust backend uses a **`MessagingChannel` trait** with `WhatsAppChannel` and `SmsChannel`; automatic fallback to SMS.
+- WhatsApp session stored **encrypted** on our server.
+- **Used for:** login codes, delivery code to the receiver, shared trip links, driver approval / document expiry, low credits, payment confirmation, optional receipts, support replies.
+- **Not used for:** offers, driver location, trip status (WebSocket + push are instant and free).
+- **Keep risk low:** only messages users expect (codes they requested, their own delivery codes, receipts); **no marketing or bulk messages** from this number; strict rate limits; short consistent message text.
+- **Admin panel:** WhatsApp status (connected / disconnected / banned), QR re-link screen, alerts on disconnect or rising failures, stats (sent, delivered, failed, SMS fallback rate).
+- **Exit plan:** if bans happen, switch to the **official WhatsApp Business Platform (Cloud API)** with a new number. Only the adapter changes.
+
+### 8A.4 Admin login
+
+Email + password (Argon2 hashing) + **2FA (TOTP)**, optional IP allowlist, every admin action logged.
+
+---
+
 ## 9. Egypt launch notes
 
 - **Language:** Arabic first (right-to-left layout), English second.
@@ -335,7 +388,8 @@ Guiding rules: **app speed first**, and **self-hosted**: no Firebase, Supabase o
 |---|---|
 | Push notifications | Driver app keeps its own WebSocket while online (Android foreground service). Apple APNs (`a2` crate) / FCM HTTP API only to wake a closed app. |
 | Payments | Paymob + Fawry (licensed gateways), plus manual top-up |
-| SMS | Local Egyptian SMS provider, own SMS gateway (GSM modem/SIMs) or WhatsApp |
+| SMS | Local Egyptian SMS provider or own SMS gateway (GSM modem/SIMs); mandatory backup for login codes |
+| WhatsApp | Own number on our server via Go + whatsmeow service (unofficial, ban risk, see 8A.3) |
 | App distribution | Google Play, Apple App Store |
 
 ### 10.1.1 Payments in Rust
@@ -629,13 +683,14 @@ TypeScript types are **generated from the Rust backend** (`ts-rs`), so web and a
 | Mobile architecture | Feature-first clean architecture + MVVM (Riverpod) + DDD-lite, one-way data flow |
 | Mobile quality | No-lag, no-crash rules (section 10.5): crash-free ≥ 99.9%, start < 2 s |
 | Customer web app | SvelteKit, riders request rides/deliveries from browser; drivers mobile only |
+| Launch vehicles | Car + Motorcycle (rides and deliveries); more types later per city |
+| Login | Phone + 6-digit code; own WhatsApp number (whatsmeow) first, SMS backup mandatory; admin email + password + 2FA |
 
 ## 14. Open questions
 
 - [ ] App name and branding
 - [ ] Payment gateway(s) for buying credits (Paymob, Fawry, both?)
-- [ ] Which vehicle types in Cairo at launch
-- [ ] Login: SMS code only, or also WhatsApp / email
+- [ ] Which SMS provider (or own GSM gateway) for the backup channel
 - [ ] Should drivers be able to buy more than one package at once?
 - [ ] Scheduled rides, multiple stops, in-app chat/calls, women-only option: now or later?
 - [ ] Ratings rules, driver verification steps, fraud and dispute handling
