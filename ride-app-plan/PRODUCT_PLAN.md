@@ -191,7 +191,7 @@ Everything below is configured in the admin panel. **No code change needed to op
 | Languages | Arabic (RTL, default), English |
 | Time zone | Africa/Cairo |
 | Package prices | Set in EGP |
-| Payment methods for credits | Card, Fawry, Vodafone Cash, InstaPay (via gateway) |
+| Payment methods for credits | Launch: Paymob (cards, mobile wallets) + manual top-up (cash, InstaPay). Phase 2: Fawry kiosks |
 | Fare payment methods | Cash (wallet/card later) |
 | Required driver documents | National ID, driving license, vehicle license, criminal record certificate |
 | Status | Active / Coming soon / Disabled |
@@ -365,7 +365,7 @@ Email + password (Argon2 hashing) + **2FA (TOTP)**, optional IP allowlist, every
 
 - **Language:** Arabic first (right-to-left layout), English second.
 - **Cash first:** fares are paid in cash to the driver. Credits are bought in-app.
-- **Credit payments:** manual top-up (office/agents) plus a local gateway such as **Paymob** (cards, wallets incl. Vodafone Cash, kiosks) and/or **Fawry** (pay at kiosk with a reference code). Many drivers prefer kiosk or mobile-wallet top-ups to cards.
+- **Credit payments:** **Paymob** (cards + mobile wallets) and **manual top-up** (cash, InstaPay) at launch; **Fawry** kiosks in Phase 2. See 10.1.2.
 - **Vehicle types to consider:** car, motorcycle (delivery), possibly tuk-tuk in some areas.
 - **Regulation:** Egypt's ride-hailing law (Law 87 of 2018) requires company licensing and driver permits. **Confirm current requirements with a local lawyer before launch.**
 - **SMS:** OTP and delivery codes need a local SMS provider with good Egyptian coverage.
@@ -403,7 +403,7 @@ Guiding rules: **app speed first**, and **self-hosted**: no Firebase, Supabase o
 | Need | Approach |
 |---|---|
 | Push notifications | Driver app keeps its own WebSocket while online (Android foreground service). Apple APNs (`a2` crate) / FCM HTTP API only to wake a closed app. |
-| Payments | Paymob + Fawry (licensed gateways), plus manual top-up |
+| Payments | Paymob at launch, Fawry in Phase 2 (licensed gateways), plus manual top-up |
 | SMS | Local Egyptian SMS provider or own SMS gateway (GSM modem/SIMs); mandatory backup for login codes |
 | WhatsApp | Own number on our server via Go + whatsmeow service (unofficial, ban risk, see 8A.3) |
 | App distribution | Google Play, Apple App Store |
@@ -426,6 +426,25 @@ No official Rust SDKs are needed. Paymob and Fawry are plain HTTPS + JSON APIs w
 - Fawry: backend creates a reference number, driver pays at any kiosk, Fawry notifies us.
 - Rules: never trust the app's "payment done"; verify every signature; check amount and currency; process each payment **once** (idempotent); store the raw webhook; follow each provider's current API docs.
 - **Manual top-up** in the admin panel (cash at an office or agent), logged with who added it and why.
+
+### 10.1.2 Payment gateway decision
+
+| Phase | Method | Covers |
+|---|---|---|
+| **Launch** | **Paymob** | Cards (Visa, Mastercard, Meeza) + mobile wallets (Vodafone Cash etc.) |
+| **Launch** | **Manual top-up: cash** | At office or agents; admin adds credits |
+| **Launch** | **Manual top-up: InstaPay** | Driver transfers to company account and enters the reference; admin **confirms in the bank account** before adding credits (never from a screenshot alone) |
+| **Phase 2** | **Fawry** | Cash at kiosks with a reference code, credits added automatically |
+| Option | Kashier | Compare with Paymob if faster settlement (same day / T+1) is needed |
+
+**Rules**
+- **Gateway fee paid by us**, built into the package price (on 199 EGP, ~2.75% + 3 EGP ≈ 8.5 EGP; fees reported by comparison sites, **get written quotes incl. 14% VAT on the fee**).
+- **Unused credits:** no refund, but they never expire. Confirm with a lawyer under Egyptian consumer protection law.
+- Failed or repeated payments: credits added exactly once (idempotency), nothing on failure.
+- Receipt in app + WhatsApp. **E-invoicing / e-receipt** requirements to be confirmed with an accountant.
+- Every manual top-up logged: admin, amount, method, proof/reference.
+- Admin panel: payments list, manual top-up screen with proof, **daily reconciliation** (gateway settlements vs. credits sold).
+- Bigger packages later lower the fee percentage.
 
 ### 10.2 Main data tables
 
@@ -638,12 +657,13 @@ TypeScript types are **generated from the Rust backend** (`ts-rs`), so web and a
 - Driver app: sign-up with documents, ride credit wallet, buy package, see requests, offer/counter, trip flow
 - Admin: driver approval, package prices, Cairo service area, basic trip list
 - Credit system with ledger and cancellation rules
-- One payment gateway for buying credits
+- Buying credits: Paymob (cards + wallets) + manual top-up (cash, InstaPay)
 
 ### Phase 2: Delivery
 - Delivery request flow, package photo, receiver details, 4-digit code
 - Delivery credit balance and package
 - Driver can switch rides/deliveries/both
+- **Fawry** kiosk payments for credits
 
 ### Phase 3: Safety, operations & web
 - Share trip link, SOS, admin live map
@@ -700,13 +720,15 @@ TypeScript types are **generated from the Rust backend** (`ts-rs`), so web and a
 | Mobile quality | No-lag, no-crash rules (section 10.5): crash-free ≥ 99.9%, start < 2 s |
 | Customer web app | SvelteKit, riders request rides/deliveries from browser; drivers mobile only |
 | App name | **Tayy / طيّ** (pending availability checks) |
+| Payments | Paymob + manual top-up (cash, InstaPay) at launch; Fawry in Phase 2; we absorb gateway fees |
 | Launch vehicles | Car + Motorcycle (rides and deliveries); more types later per city |
 | Login | Phone + 6-digit code; own WhatsApp number (whatsmeow) first, SMS backup mandatory; admin email + password + 2FA |
 
 ## 14. Open questions
 
 - [ ] Tayy: trademark, domain and social handle checks; logo and colors
-- [ ] Payment gateway(s) for buying credits (Paymob, Fawry, both?)
+- [ ] Paymob contract: written fee quote (incl. VAT), settlement schedule; compare with Kashier
+- [ ] Accountant: e-invoicing / e-receipt for credit sales; lawyer: unused-credit refund policy
 - [ ] Which SMS provider (or own GSM gateway) for the backup channel
 - [ ] Should drivers be able to buy more than one package at once?
 - [ ] Scheduled rides, multiple stops, in-app chat/calls, women-only option: now or later?
