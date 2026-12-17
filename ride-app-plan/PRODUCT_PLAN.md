@@ -44,7 +44,7 @@ The original idea was $10 for 12 rides and $7 for 12 deliveries. At ~54 EGP per 
 - **One driver account can do both** rides and deliveries (if their vehicle and documents allow it).
 - A driver needs **at least 1 credit** of the right type to send an offer.
 - **A credit is used the moment the rider/sender accepts the driver's offer.**
-- **Rider/sender cancels after accepting:** the credit is **refunded** to the driver.
+- **Rider/sender cancels after accepting:** the credit is **refunded** to the driver, with fake-cancellation protection (GPS check, max 3 refunds/day, see 8D.1).
 - **Driver cancels after being accepted:** the credit is **lost**.
 - Credits do **not expire** (can be revisited later).
 - **Sending offers is free.** Only an accepted offer uses a credit.
@@ -93,6 +93,8 @@ Same as rides, plus:
 
 - Sender enters **package description**, **size** (small / medium / large) and an optional **photo**.
 - Sender enters **receiver name and phone**.
+- Sender declares contents and value (**max 2,000 EGP**); prohibited items list (cash, weapons, drugs, etc.).
+- Courier takes a **photo at pickup** as evidence.
 - On acceptance, the system creates a **4-digit delivery code**, sent to the receiver (SMS) and visible to the sender.
 - Courier must enter the code from the receiver to **complete** the delivery.
 - Person-to-person only at launch. Business senders (shops, restaurants) are a later phase.
@@ -455,6 +457,80 @@ Phone + code at launch. Later: optional rider ID verification ("verified rider" 
 
 ---
 
+## 8D. Ratings, fraud and disputes
+
+### 8D.1 Fake cancellation protection (credit-model specific)
+
+Risk: rider and driver match (credit used), rider cancels (credit refunded), trip happens anyway off-app.
+
+| Check | Rule |
+|---|---|
+| GPS check | After a rider cancel, if driver and rider phones **move together along the route** → **no refund**, flag, warning |
+| Refund limit | Max **3 rider-cancel refunds per driver per day** (editable) |
+| Pair pattern | Same rider + same driver cancelling repeatedly → flag both |
+| Time window | Refund only if cancelled **before the trip starts** |
+| Penalties | 1st: warning · 2nd: credits removed · 3rd: suspension |
+
+Riders with high cancellation rates are flagged too.
+
+### 8D.2 Ratings
+
+- **Two-way**, 1–5 stars after each completed trip; optional; quick tags:
+  - Low: late, unsafe driving, rude, car not clean, asked for more money, different driver than photo
+  - 5 stars: great driving, clean car, friendly, fast delivery
+- **Anonymous:** users see their average and tag summary, not who rated what.
+- Score = average of **last 100 rated trips**; **"New"** badge until 10 ratings.
+- Shown on every offer (driver rating) and every request (rider rating).
+
+**Driver thresholds (editable)**
+
+| Average / tag | Action |
+|---|---|
+| < 4.6 | Warning + tips from low-rating tags |
+| < 4.4 | Review + mandatory re-training |
+| < 4.2 | Suspension until reviewed |
+| "Different driver than photo" | Instant suspension until reviewed |
+| "Asked for more money" (repeated) | Review and penalty |
+
+- Low-rated riders: visible on requests (drivers can skip); repeated serious reports → suspension.
+- **Rating fraud:** only completed trips; ratings from suspicious pairs (same device, repeated same pair) ignored.
+- **Block button:** never match me with this driver/rider again.
+
+### 8D.3 Other fraud
+
+| Fraud | Protection |
+|---|---|
+| Fake GPS apps | Mock-location detection, impossible speed jumps, rooted/jailbroken phone flags |
+| Multiple driver accounts (starter credit farming) | Unique ID / plate / device / phone + in-person activation |
+| Account sharing | Random selfie checks |
+| Stolen cards | Paymob 3-D Secure; **chargeback → credits removed**, negative balance pauses account |
+| Fake InstaPay transfers | Admin confirms in bank account |
+| Insider fraud | **Two-person approval** for manual top-ups above a limit (e.g. > 500 EGP); daily manual-credit report |
+| Fake rider accounts / spam | Rate limits on requests and cancellations; device limits |
+| Driver demands more money | Report → review → penalty (in-app price is the agreed price) |
+
+### 8D.4 Disputes
+
+Price is agreed before the trip, so no route-based price disputes.
+
+| Dispute | Handling |
+|---|---|
+| Cash "paid" vs "not paid" | Driver taps **Cash received** / **Not paid** at trip end; "Not paid" opens a case; rider must settle before next trip |
+| Lost item | "Lost item" button → masked contact with driver |
+| Safety incident | SOS + top-priority case; trip data preserved |
+| Delivery lost / damaged | Photo at pickup + delivery code at drop-off as evidence; sender declares contents; prohibited items list; **max declared value 2,000 EGP** |
+| Rude behavior / harassment | Report → review → warning / suspension / ban |
+
+**Process:** "Report a problem" on any trip → case with auto-attached evidence (route, timestamps, offers, price, cancellation details, delivery code and photos) → review (target 24 h; safety immediately) → outcome (none / warning / credit adjustment / suspension / ban) → one appeal.
+
+### 8D.5 Trust & Safety module
+
+- Backend module `trust_safety/`: **rules engine** (editable in admin), **risk score** per driver and rider, signals (device ID, IP, mock location, root/jailbreak, cancellation and refund rates, pair patterns, GPS co-movement).
+- Automatic actions only when certain; everything else → review queue. All actions logged. Self-hosted.
+- Admin panel: flags queue, cases queue, risk profile per user, rules editor.
+
+---
+
 ## 9. Egypt launch notes
 
 - **Language:** Arabic first (right-to-left layout), English second.
@@ -566,6 +642,11 @@ offers           id, request_id, driver_id, price, eta, status, created_at
 trip_locations   request_id, lat, lng, recorded_at
 ratings          id, request_id, from_user, to_user, stars, comment
 complaints       id, request_id, from_user, type, text, status
+rating_tags      rating_id, tag
+blocks           id, user_id, blocked_user_id, created_at
+risk_flags       id, user_id, type, signal(json), status, created_at
+cases            id, request_id, opened_by, category, status, outcome, evidence(json), appeal_status
+rules            id, key, value(json), country_id, city_id, updated_by
 sos_alerts       id, request_id, user_id, location, status
 ```
 
@@ -641,6 +722,7 @@ backend/modules/
 ├── marketplace/     requests, offers, counter-offers, matching
 ├── trips/           trip lifecycle, live tracking, delivery codes
 ├── ratings/         ratings, complaints, SOS
+├── trust_safety/    rules engine, risk scores, flags, cases, fake-cancel detection
 ├── notifications/   WebSocket, push, SMS, web push
 └── analytics/       reports (read replica only)
 ```
@@ -821,6 +903,9 @@ TypeScript types are **generated from the Rust backend** (`ts-rs`), so web and a
 | App name | **Tayy / طيّ** (pending availability checks) |
 | Payments | Paymob + manual top-up (cash, InstaPay) at launch; Fawry in Phase 2; we absorb gateway fees |
 | Driver verification | Documents + selfie liveness + automatic checks + admin review + **in-person activation at launch**; age 21–65 |
+| Fake cancellations | GPS co-movement check, max 3 refunds/day, pair patterns, warning → credits removed → suspension |
+| Ratings | Two-way, tags, last 100 trips; thresholds 4.6 / 4.4 / 4.2 |
+| Delivery limits | Max declared value 2,000 EGP; prohibited items list; pickup photo + delivery code |
 | Launch vehicles | Car + Motorcycle (rides and deliveries); more types later per city |
 | Login | Phone + 6-digit code; own WhatsApp number (whatsmeow) first, SMS backup mandatory; admin email + password + 2FA |
 
@@ -834,5 +919,5 @@ TypeScript types are **generated from the Rust backend** (`ts-rs`), so web and a
 - [ ] Scheduled rides, multiple stops, in-app chat/calls, women-only option: now or later?
 - [ ] Lawyer: professional license / permit requirement for drivers (2018 ride-hailing law); data protection (Law 151/2020)
 - [ ] Office or partner location for in-person activation
-- [ ] Ratings rules, fraud and dispute handling
+- [ ] Prohibited items list for delivery (final wording, with lawyer)
 - [ ] Driver and rider launch marketing; legal setup; support channels; budget and timeline
