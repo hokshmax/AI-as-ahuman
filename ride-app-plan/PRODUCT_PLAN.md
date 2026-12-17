@@ -362,6 +362,34 @@ Email + password (Argon2 hashing) + **2FA (TOTP)**, optional IP allowlist, every
   - Social handles (Facebook, Instagram, TikTok)
   - Spelling to use everywhere: **Tayy** (recommended over Tay/Tai to avoid confusion)
 
+### 8B.1 Visual identity (decided)
+
+Design boards: [Tayy logo and colors](https://claude.ai/artifact/XfvACAvJvkxXEVyTobB2mc) (board 2, "modern & bold").
+
+- **Direction:** modern & bold: dark, high contrast, geometric, big confident type.
+- **Logo: H · Speed wordmark:** **TAYY** in bold capitals slanted ~10° forward, with three amber speed lines on the left; Arabic **طيّ** below or beside it.
+- **App icon / small mark:** the slanted **T** with speed lines, on Indigo. Needed because a full wordmark is too small on a phone icon.
+- **Palette: Midnight Amber**
+
+| Role | Color | Hex |
+|---|---|---|
+| Dark (backgrounds, night mode) | Midnight | `#0B0C16` |
+| Primary (brand, buttons, icon) | Indigo | `#232A8C` |
+| Accent (speed lines, highlights, tags) | Amber | `#FFB020` |
+| Light (light backgrounds, cards) | Ivory | `#FBF8F1` |
+
+- Text on Indigo / Midnight: white. Amber is for shapes, tags and highlights, not for small text on light backgrounds (too little contrast).
+- **Fonts** (free, open licence; bundled in apps and served from our own servers):
+  - Logo / headings: **Space Grotesk** Bold
+  - Arabic: **IBM Plex Sans Arabic** (Bold for headings)
+  - Body / UI: **Inter**
+- **Taglines:** *قول سعرك. واطوي المسافة.* · *Move fast. Pay your price.* · Driver message: *السواق ياخد ١٠٠٪*
+- **Next steps for the brand:**
+  - A designer refines the wordmark into **custom-drawn letters** (based on Space Grotesk now), so it's unique and easier to register as a trademark, and draws the Arabic طيّ to match the slant
+  - Logo files: SVG + PNG, full color / white / black versions, minimum sizes, clear space rules
+  - App icon set for Android and iOS, splash screen, car sticker, driver ID card, social media kit
+  - Check the final logo doesn't look like any registered mark before filing the trademark
+
 ---
 
 ## 8C. Driver verification
@@ -901,6 +929,7 @@ TypeScript types are **generated from the Rust backend** (`ts-rs`), so web and a
 | Mobile quality | No-lag, no-crash rules (section 10.5): crash-free ≥ 99.9%, start < 2 s |
 | Customer web app | SvelteKit, riders request rides/deliveries from browser; drivers mobile only |
 | App name | **Tayy / طيّ** (pending availability checks) |
+| Brand | Modern & bold direction; logo **H · Speed wordmark**; palette **Midnight Amber** (#0B0C16, #232A8C, #FFB020, #FBF8F1); Space Grotesk + IBM Plex Sans Arabic + Inter |
 | Payments | Paymob + manual top-up (cash, InstaPay) at launch; Fawry in Phase 2; we absorb gateway fees |
 | Driver verification | Documents + selfie liveness + automatic checks + admin review + **in-person activation at launch**; age 21–65 |
 | Fake cancellations | GPS co-movement check, max 3 refunds/day, pair patterns, warning → credits removed → suspension |
@@ -911,7 +940,8 @@ TypeScript types are **generated from the Rust backend** (`ts-rs`), so web and a
 
 ## 14. Open questions
 
-- [ ] Tayy: trademark, domain and social handle checks; logo and colors
+- [ ] Tayy: trademark, domain and social handle checks
+- [ ] Designer: refine Speed wordmark (custom letters + matching Arabic), logo files, app icon set, brand kit
 - [ ] Paymob contract: written fee quote (incl. VAT), settlement schedule; compare with Kashier
 - [ ] Accountant: e-invoicing / e-receipt for credit sales; lawyer: unused-credit refund policy
 - [ ] Which SMS provider (or own GSM gateway) for the backup channel
