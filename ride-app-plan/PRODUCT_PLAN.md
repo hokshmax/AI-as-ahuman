@@ -65,7 +65,10 @@ On a 100 EGP fare, a commission app takes 20–25 EGP. We take one credit, about
 |---|---|---|
 | **Customer app** | Riders and senders (same account) | Android + iOS |
 | **Driver app** | Drivers / couriers (same account does both) | Android + iOS |
+| **Customer web app** | Riders and senders, request from the browser (no install) | Web (SvelteKit, PWA) |
 | **Admin panel** | Company staff | Web |
+
+Drivers use the mobile app only (background GPS needed).
 
 ---
 
@@ -315,6 +318,7 @@ Guiding rules: **app speed first**, and **self-hosted**: no Firebase, Supabase o
 | Database | **PostgreSQL + PostGIS** | Service areas, "drivers near me", distances |
 | Live locations + messages between servers | **Redis** (GEO + pub/sub) | Fast nearest-driver lookups |
 | Admin panel | **Svelte 5 + TypeScript + Vite**, own components (no admin template packages) | Fastest UI framework, tiny bundles |
+| Customer web app | **SvelteKit** + MapLibre GL JS, PWA, own Web Push (VAPID) | Fast first load, SEO, shares code with admin |
 | Admin map | **MapLibre GL** | Live map, drawing service areas, heat maps |
 | Admin charts | Own SVG charts (or Apache ECharts if needed) | |
 | File storage | **MinIO** (self-hosted, S3-compatible) | Driver documents, package photos |
@@ -435,6 +439,126 @@ Assumed mix: ~15,000 drivers + ~35,000 customers online at once.
 
 **Before launch:** load-test with a tool that simulates 50,000 moving drivers and riders, requests and offers, to measure real capacity.
 
+### 10.5 Architecture and design patterns
+
+#### Backend (Rust): modular monolith + DDD + hexagonal + events
+
+One Rust binary, split inside into **bounded contexts** (DDD) with strict borders. Each can be cut out into its own service later, only when traffic demands it.
+
+```
+backend/modules/
+├── identity/        login, OTP, JWT, roles
+├── geo/             countries, cities, service areas, price limits
+├── drivers/         profiles, documents, approval, vehicles
+├── credits/         packages, wallet, ledger
+├── payments/        Paymob, Fawry, manual top-up
+├── marketplace/     requests, offers, counter-offers, matching
+├── trips/           trip lifecycle, live tracking, delivery codes
+├── ratings/         ratings, complaints, SOS
+├── notifications/   WebSocket, push, SMS, web push
+└── analytics/       reports (read replica only)
+```
+
+Inside each module (hexagonal / ports & adapters): `domain/` (pure rules) · `application/` (use cases) · `ports/` (traits) · `adapters/` (Postgres, HTTP, Paymob…).
+
+**Ubiquitous language:** Request, Offer, Counter-offer, Package, Credit, Ledger entry, Trip, Service area, Delivery code. The code uses exactly these names.
+
+**Key patterns**
+
+| Area | Pattern |
+|---|---|
+| Credits | Append-only **ledger** + row lock in one transaction |
+| Requests & trips | **State machine** (Rust enum, only allowed moves) |
+| Accepting an offer | **Atomic check-and-commit**: lock request + driver, check credits, deduct, accept, close other offers |
+| Between modules | **Domain events + outbox** (events saved in the same transaction) |
+| Payments | **Strategy** (one `PaymentGateway` trait) + **idempotency** |
+| Real-time across servers | **Pub/sub** over Redis |
+| Analytics | **CQRS-lite**: reads from replica + summary tables |
+| Country/city settings | **Cached config**, refreshed by event when admin changes it |
+
+**Aggregates:** `Request` (with its offers), `DriverWallet` (balances + ledger), `Trip`. **Value objects:** `Money` (amount + currency), `Location`, `PhoneNumber`, `DeliveryCode`, `PriceRange`.
+
+**DDD depth:** full in Marketplace, Credits, Trips, Payments; medium in Drivers, Ratings; light (simple CRUD) in Geography, Identity, Analytics.
+
+**Rules:** one module owns its tables; no module reads another's tables; business rules never import database/web code; every external service sits behind a trait; critical actions are atomic; reports read from the replica.
+
+#### Mobile apps (Flutter): feature-first clean architecture + MVVM (Riverpod) + DDD-lite
+
+> The server is the source of truth. The app's domain mirrors the rules for instant feedback and correct screens.
+
+```
+mobile/
+├── apps/
+│   ├── customer_app/lib/contexts/   identity, marketplace, trips, ratings
+│   └── driver_app/lib/contexts/     identity, onboarding, marketplace, trips, wallet, tracking
+└── packages/
+    ├── core/            API client, WebSocket client, auth, errors, config
+    ├── domain_models/   shared kernel: Money, Location, PhoneNumber, typed IDs…
+    ├── design_system/   own UI kit, RTL
+    ├── maps/            MapLibre widget, smooth car animation
+    └── localization/    Arabic + English
+```
+
+Each context: `domain/` → `application/` (use cases) → `infrastructure/` (API, WebSocket, DTOs, mappers) → `presentation/` (Riverpod view models + screens).
+
+```
+Screen → ViewModel (Riverpod Notifier, thin) → Use case → Domain ← Repository (API/WebSocket/cache)
+```
+
+- **One-way data flow:** events come in → `state = state.apply(event)` → screen redraws.
+- **Client aggregates:** `RequestDraft`, `OfferBoard`, `CounterOfferComposer`, `DriverWallet`, `TripSession`.
+- **Sealed classes** for states (`TripState`) and events; the compiler forces every state to have a screen.
+- **Anti-corruption layer:** server JSON → DTO → mapper → domain. JSON never reaches the UI.
+- **Typed IDs** with Dart extension types; `Money` stored in minor units (piasters).
+- Minimal packages: `flutter_riverpod`, `go_router`, `maplibre_gl`, `web_socket_channel`, `geolocator`, `flutter_secure_storage`, `drift`.
+- Why not others: BLoC (good, more code), Provider (weaker at scale), GetX (messy), full DDD on mobile (overkill).
+
+#### Mobile performance and stability rules
+
+| Area | Rules |
+|---|---|
+| Rendering | Impeller, `const` widgets, small widgets + Riverpod `select`, `RepaintBoundary` on map/cards, lazy lists, sized/cached images, heavy work in isolates |
+| Map | MapLibre native, car marker **interpolated** and rotated smoothly, simplified routes, reused markers |
+| Startup | < 2 s: cached first screen (last location, wallet, active trip), lazy init, split per ABI |
+| WebSocket | One connection, heartbeat 15 s, reconnect with backoff + jitter, **sequence numbers** (no missed or duplicate events), instant reconnect on network change |
+| API calls | Timeouts, retries with backoff, **idempotency keys** on accept/buy/offer, offline queue, small payloads |
+| Errors | `Result` types with typed failures; global safety net (`runZonedGuarded`, `FlutterError.onError`, `PlatformDispatcher.onError`, friendly `ErrorWidget`); safe DTO parsing; unknown events ignored; state machine ignores invalid events |
+| Survival | Active trip saved locally and restored after app kill; driver foreground service; battery-saver guidance (Xiaomi, Oppo, Realme, Samsung); permission and GPS-loss screens; memory pressure handling |
+| UX | Optimistic UI, skeleton loaders, haptics, sounds for drivers, prefetching, RTL first, big touch targets in driver app |
+| Battery | Adaptive GPS accuracy, no sending when stopped, batching on weak signal, cached tiles, dark map |
+| Monitoring | Self-hosted **GlitchTip** / Sentry; targets: crash-free ≥ 99.9%, start < 2 s, janky frames < 1%, ANR ~0, offer shown < 500 ms |
+| Testing | Unit (domain), golden (AR/EN, small/large), integration (full flows), bad-network, real low-end phones, 8-hour driver runs, profile-mode DevTools |
+| Releases | Staged rollout 5% → 20% → 100%, force update, remote kill switch, API versioning |
+
+#### Customer web app (SvelteKit)
+
+Riders and senders can **request rides and deliveries from the browser**, with no install. Drivers stay on the mobile app (they need background GPS).
+
+- **SvelteKit**, not Flutter Web: much faster first load, smooth on low-end phones, landing pages work in Google search, shares code with the admin panel.
+- Same flow as the customer app: OTP login → ride/delivery → pickup and drop-off → price hint → price → live offers → accept → live tracking → rating, history.
+- Also hosts the **shared live trip link** page and "book for someone else"; later, business accounts.
+- Self-hosted: MapLibre GL JS + own tiles, same Rust WebSocket, **Web Push with own VAPID keys** (no Firebase), installable as a **PWA**.
+- Limits: no background tracking in the browser (fine for riders); Web Push on iPhone needs the PWA installed (iOS 16.4+).
+
+#### Admin panel (Svelte 5)
+
+Feature folders following the same bounded contexts (dashboard, countries, drivers, credits, payments, trips, live-map, analytics), own component kit, Svelte stores, typed API client.
+
+#### Shared web code
+
+```
+web/
+├── packages/
+│   ├── domain/       Money, Location, Offer, TripState… (shared by admin + customer web)
+│   ├── api-client/   typed API + resilient WebSocket client
+│   └── ui/           own component kit
+└── apps/
+    ├── customer-web/ SvelteKit (landing pages pre-rendered + booking app)
+    └── admin/        Svelte admin panel
+```
+
+TypeScript types are **generated from the Rust backend** (`ts-rs`), so web and admin always match the API.
+
 ---
 
 ## 11. Build phases
@@ -451,8 +575,9 @@ Assumed mix: ~15,000 drivers + ~35,000 customers online at once.
 - Delivery credit balance and package
 - Driver can switch rides/deliveries/both
 
-### Phase 3: Safety & operations
+### Phase 3: Safety, operations & web
 - Share trip link, SOS, admin live map
+- **Customer web app**: request rides/deliveries from the browser, PWA, web push
 - Complaints and disputes
 - Automatic flags (cancellations, low ratings, expired documents)
 
@@ -500,6 +625,10 @@ Assumed mix: ~15,000 drivers + ~35,000 customers online at once.
 | Starter credits | 5 free ride credits per new approved driver (editable in admin) |
 | Stack | Flutter apps, Rust backend, Svelte 5 admin (own components), self-hosted everything possible |
 | Admin panel | Built from scratch, no admin template packages |
+| Backend architecture | Modular monolith + DDD + hexagonal + domain events/outbox |
+| Mobile architecture | Feature-first clean architecture + MVVM (Riverpod) + DDD-lite, one-way data flow |
+| Mobile quality | No-lag, no-crash rules (section 10.5): crash-free ≥ 99.9%, start < 2 s |
+| Customer web app | SvelteKit, riders request rides/deliveries from browser; drivers mobile only |
 
 ## 14. Open questions
 
